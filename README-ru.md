@@ -136,4 +136,4 @@ makepkg -f -p PKGBUILD.local
 
 - Это MVP-каркас, который планируется развивать до GUI, похожего на `xfce4-power-manager`.
 - Сейчас генерируется только один профиль `swayidle` за раз (на основе Auto/AC/Battery).
-- `PKGBUILD` дан как шаблон `-git`; обнови `url` и `source` под свой реальный репозиторий.
+
