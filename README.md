@@ -122,9 +122,8 @@ journalctl --user -u wayland-powerd.service -f
 
 ## Packaging
 
-- `PKGBUILD` - `-git` variant (set real `url`/`source` first).
+- `PKGBUILD` - `-git` variant .
 - `PKGBUILD.local` - local build from current directory, no remote git.
-- `.SRCINFO` and `.SRCINFO.local` are generated for these two variants.
 - Local build command:
 
 ```bash
