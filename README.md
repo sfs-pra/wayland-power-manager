@@ -1,4 +1,4 @@
-# wayland-power-manager (starter scaffold)
+# wayland-power-manager 
 
 GTK3 utility for configuring an idle policy around `swayidle` for `labwc`/wlroots sessions.
 
@@ -129,9 +129,4 @@ journalctl --user -u wayland-powerd.service -f
 ```bash
 makepkg -f -p PKGBUILD.local
 ```
-
-## Notes
-
-- This is an MVP scaffold intended to grow into an `xfce4-power-manager`-like GUI.
-- It currently generates a single `swayidle` profile at a time (resolved from Auto/AC/Battery).
 
