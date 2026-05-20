@@ -1,0 +1,116 @@
+#!/bin/sh
+
+set -eu
+
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}/wayland-power-manager/settings.ini"
+
+if ! command -v batticonplus >/dev/null 2>&1; then
+  exit 0
+fi
+
+has_battery() {
+  for t in /sys/class/power_supply/*/type; do
+    [ -r "$t" ] || continue
+    v="$(cat "$t" 2>/dev/null || true)"
+    [ "$v" = "Battery" ] && return 0
+  done
+  return 1
+}
+
+get_ini() {
+  section="$1"
+  key="$2"
+  default="$3"
+
+  if [ ! -f "$CFG" ]; then
+    printf '%s' "$default"
+    return
+  fi
+
+  awk -v sec="$section" -v key="$key" -v def="$default" '
+    BEGIN { in_sec=0; out="" }
+    /^[[:space:]]*[#;]/ { next }
+    /^[[:space:]]*\[/ {
+      in_sec = ($0 == "[" sec "]")
+      next
+    }
+    in_sec && $0 ~ "^[[:space:]]*" key "[[:space:]]*=" {
+      line=$0
+      sub("^[^=]*=[[:space:]]*", "", line)
+      out=line
+    }
+    END {
+      if (out == "") print def
+      else print out
+    }
+  ' "$CFG"
+}
+
+if ! has_battery; then
+  exit 0
+fi
+
+LOW_LEVEL="$(get_ini system low_level_percent 20)"
+LOW_ACTION="$(get_ini system low_action notify)"
+CRIT_LEVEL="$(get_ini system critical_level_percent 10)"
+CRIT_ACTION="$(get_ini system critical_action notify)"
+LOW_CUSTOM_CMD="$(get_ini general low_battery_command 'notify-send "Низкий заряд батареи" "Проверьте питание"')"
+CRIT_CUSTOM_CMD="$(get_ini general critical_battery_command 'notify-send "Критический заряд батареи" "Требуется действие"')"
+
+case "$LOW_LEVEL" in
+  ''|*[!0-9]*) LOW_LEVEL=20 ;;
+esac
+case "$CRIT_LEVEL" in
+  ''|*[!0-9]*) CRIT_LEVEL=10 ;;
+esac
+
+[ "$LOW_LEVEL" -lt 1 ] && LOW_LEVEL=20
+[ "$LOW_LEVEL" -gt 100 ] && LOW_LEVEL=100
+[ "$CRIT_LEVEL" -lt 1 ] && CRIT_LEVEL=10
+[ "$CRIT_LEVEL" -gt 100 ] && CRIT_LEVEL=100
+
+if [ "$LOW_LEVEL" -le "$CRIT_LEVEL" ]; then
+  LOW_LEVEL=$((CRIT_LEVEL + 1))
+  [ "$LOW_LEVEL" -gt 100 ] && LOW_LEVEL=100
+fi
+
+action_to_command() {
+  level="$1"
+  action="$2"
+  custom="$3"
+
+  case "$action" in
+    notify)
+      printf 'notify-send "%s" "%s"' "$level" "Сработал порог batticonplus"
+      ;;
+    suspend)
+      printf '%s' 'systemctl suspend'
+      ;;
+    poweroff)
+      printf '%s' 'systemctl poweroff'
+      ;;
+    command)
+      if [ -n "$custom" ]; then
+        printf '%s' "$custom"
+      else
+        printf '%s' 'true'
+      fi
+      ;;
+    *)
+      printf '%s' 'true'
+      ;;
+  esac
+}
+
+LOW_CMD="$(action_to_command 'Низкий заряд батареи' "$LOW_ACTION" "$LOW_CUSTOM_CMD")"
+CRIT_CMD="$(action_to_command 'Критический заряд батареи' "$CRIT_ACTION" "$CRIT_CUSTOM_CMD")"
+
+pkill -x batticonplus >/dev/null 2>&1 || true
+
+batticonplus \
+  --update-interval 20 \
+  --low-level "$LOW_LEVEL" \
+  --critical-level "$CRIT_LEVEL" \
+  --command-low-level "$LOW_CMD" \
+  --command-critical-level "$CRIT_CMD" \
+  --command-left-click "wayland-power-manager" &

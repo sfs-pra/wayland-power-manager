@@ -1,0 +1,54 @@
+.TH WAYLAND-POWER-MANAGER 1 "March 2026" "wayland-power-manager" "User Commands"
+.SH NAME
+wayland-power-manager \- GTK power manager for Wayland sessions
+.SH SYNOPSIS
+.B wayland-power-manager
+[\fB-d\fR|\fB--debug\fR]
+.SH DESCRIPTION
+.B wayland-power-manager
+is a GTK application for configuring power behavior in Wayland sessions
+(for example labwc/wlroots environments).
+
+It manages settings for idle actions, display timeout, battery thresholds,
+and related commands. Settings are stored in:
+
+.I ~/.config/wayland-power-manager/settings.ini
+
+The application generates and applies swayidle configuration in:
+
+.I ~/.config/swayidle/config
+
+and restarts:
+
+.I swayidle.service
+
+in the user systemd session.
+
+Runtime profile switching and battery-monitor actions are handled by:
+
+.I wayland-powerd.service
+.SH OPTIONS
+.TP
+.B -d, --debug
+Enable debug UI elements (for example extra status/log buttons).
+.SH FILES
+.TP
+.I ~/.config/wayland-power-manager/settings.ini
+Main persistent configuration file.
+.TP
+.I ~/.config/wayland-power-manager/runtime-state.ini
+Runtime status written by wayland-powerd.
+.TP
+.I ~/.config/swayidle/config
+Generated swayidle configuration.
+.SH SERVICES
+.TP
+.I swayidle.service
+User service for idle/DPMS behavior.
+.TP
+.I wayland-powerd.service
+User daemon for runtime profile switching and battery actions.
+.SH SEE ALSO
+.BR wayland-powerd (1),
+.BR swayidle (1),
+.BR systemctl (1)

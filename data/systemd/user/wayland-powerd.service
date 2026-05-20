@@ -1,0 +1,11 @@
+[Unit]
+Description=Wayland Power Manager battery monitor daemon
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/wayland-powerd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

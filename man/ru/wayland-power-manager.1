@@ -1,0 +1,56 @@
+.TH WAYLAND-POWER-MANAGER 1 "March 2026" "wayland-power-manager" "Пользовательские команды"
+.SH ИМЯ
+wayland-power-manager \- GTK менеджер питания для сеансов Wayland
+.SH СИНТАКСИС
+.B wayland-power-manager
+[\fB-d\fR|\fB--debug\fR]
+.SH ОПИСАНИЕ
+.B wayland-power-manager
+\- графическое приложение на GTK для настройки энергоповедения в сеансах
+Wayland (например, в окружениях labwc/wlroots).
+
+Приложение настраивает действия простоя, выключение экрана,
+пороговые действия батареи и связанные команды.
+Настройки сохраняются в:
+
+.I ~/.config/wayland-power-manager/settings.ini
+
+Из настроек формируется конфигурация swayidle:
+
+.I ~/.config/swayidle/config
+
+и перезапускается сервис:
+
+.I swayidle.service
+
+в пользовательской сессии systemd.
+
+Runtime-переключение профилей и действия по порогам батареи выполняет:
+
+.I wayland-powerd.service
+.SH ПАРАМЕТРЫ
+.TP
+.B -d, --debug
+Включить debug-элементы интерфейса (например, дополнительные кнопки
+журнала/копирования статуса).
+.SH ФАЙЛЫ
+.TP
+.I ~/.config/wayland-power-manager/settings.ini
+Основной файл постоянной конфигурации.
+.TP
+.I ~/.config/wayland-power-manager/runtime-state.ini
+Runtime-статус, который пишет wayland-powerd.
+.TP
+.I ~/.config/swayidle/config
+Сгенерированная конфигурация swayidle.
+.SH СЕРВИСЫ
+.TP
+.I swayidle.service
+Пользовательский сервис для idle/DPMS поведения.
+.TP
+.I wayland-powerd.service
+Пользовательский демон для runtime-переключения профилей и действий по батарее.
+.SH СМ. ТАКЖЕ
+.BR wayland-powerd (1),
+.BR swayidle (1),
+.BR systemctl (1)

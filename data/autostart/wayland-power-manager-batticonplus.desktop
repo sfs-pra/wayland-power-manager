@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Wayland Power Manager Batticonplus
+Comment=Start batticonplus with wayland-power-manager settings
+Exec=wayland-batticonplus-launcher
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,569 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the wayland-power-manager package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: wayland-power-manager\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-03-16 10:55+0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/main.c:129
+msgid "Path is not available yet."
+msgstr ""
+
+#: src/main.c:134
+#, c-format
+msgid "File not found: %s"
+msgstr ""
+
+#: src/main.c:144
+msgid "Failed to open file."
+msgstr ""
+
+#: src/main.c:148
+msgid "File opened in default editor."
+msgstr ""
+
+#: src/main.c:208
+msgid "Runtime: no data (check wayland-powerd.service)"
+msgstr ""
+
+#: src/main.c:237
+#, c-format
+msgid "Runtime: %s %s. %s(%s). Alerts: %s"
+msgstr ""
+
+#: src/main.c:619 src/main.c:964 src/main.c:1119 src/main.c:2187
+#: src/main.c:2344 src/main.c:2455
+msgid "On battery"
+msgstr ""
+
+#: src/main.c:688
+msgid "Do nothing"
+msgstr ""
+
+#: src/main.c:689 src/main.c:2192
+msgid "Lock screen"
+msgstr ""
+
+#: src/main.c:690 src/main.c:707 src/main.c:727 src/main.c:1611 src/main.c:2252
+#: src/main.c:2258
+msgid "Suspend"
+msgstr ""
+
+#: src/main.c:692 src/main.c:709 src/main.c:729 src/main.c:1615 src/main.c:2216
+msgid "Hibernate"
+msgstr ""
+
+#: src/main.c:693 src/main.c:712 src/main.c:732 src/main.c:2253 src/main.c:2259
+msgid "Power off"
+msgstr ""
+
+#: src/main.c:705 src/main.c:725
+msgid "Ignore"
+msgstr ""
+
+#: src/main.c:706 src/main.c:726 src/main.c:1613 src/main.c:1643
+#: src/main.c:2219
+msgid "Lock"
+msgstr ""
+
+#: src/main.c:711 src/main.c:731
+msgid "Hybrid sleep"
+msgstr ""
+
+#: src/main.c:713 src/main.c:733
+msgid "Reboot"
+msgstr ""
+
+#: src/main.c:954 src/main.c:2188
+msgid "unknown"
+msgstr ""
+
+#: src/main.c:956
+msgid "Could not detect power source."
+msgstr ""
+
+#: src/main.c:964 src/main.c:1119 src/main.c:2186 src/main.c:2345
+#: src/main.c:2456
+msgid "Connected to AC"
+msgstr ""
+
+#: src/main.c:967
+#, c-format
+msgid "Profile switched by auto-detection (%s)."
+msgstr ""
+
+#: src/main.c:1113
+msgid "Could not detect power source for Auto profile."
+msgstr ""
+
+#: src/main.c:1422 src/main.c:1947 src/main.c:1948
+msgid "Low threshold must be higher than critical threshold"
+msgstr ""
+
+#: src/main.c:1464
+msgid "System logind changes detected"
+msgstr ""
+
+#: src/main.c:1468
+msgid ""
+"Lid/button and related logind settings were changed. Apply them now with "
+"administrator rights?"
+msgstr ""
+
+#: src/main.c:1471
+msgid "Not now"
+msgstr ""
+
+#: src/main.c:1472
+msgid "Apply now"
+msgstr ""
+
+#: src/main.c:1490
+#, c-format
+msgid "Settings applied, but failed to restart wayland-powerd.service: %s"
+msgstr ""
+
+#: src/main.c:1500
+msgid "Settings applied."
+msgstr ""
+
+#: src/main.c:1509
+msgid "Generate logind drop-in first."
+msgstr ""
+
+#: src/main.c:1563
+msgid "logind settings applied."
+msgstr ""
+
+#: src/main.c:1617
+msgid "Off"
+msgstr ""
+
+#: src/main.c:1619
+msgid "No"
+msgstr ""
+
+#: src/main.c:1625
+#, c-format
+msgid "%s: never"
+msgstr ""
+
+#: src/main.c:1627
+#, c-format
+msgid "%s: in %dm"
+msgstr ""
+
+#: src/main.c:1630
+msgid "Screen: disabled"
+msgstr ""
+
+#: src/main.c:1632
+msgid "Screen: never"
+msgstr ""
+
+#: src/main.c:1634
+#, c-format
+msgid "Screen: off in %dm"
+msgstr ""
+
+#: src/main.c:1637
+#, c-format
+msgid "%s. %s. %s. %s."
+msgstr ""
+
+#: src/main.c:1639
+msgid "Battery (auto)"
+msgstr ""
+
+#: src/main.c:1639
+msgid "AC (auto)"
+msgstr ""
+
+#: src/main.c:1640
+msgid "Battery"
+msgstr ""
+
+#: src/main.c:1640
+msgid "AC"
+msgstr ""
+
+#: src/main.c:1643
+msgid "No lock"
+msgstr ""
+
+#: src/main.c:1660
+msgid "Wayland Power Manager"
+msgstr ""
+
+#: src/main.c:1663
+msgid ""
+"1) Configure options on tabs and click 'Apply'.\n"
+"2) Settings are saved to ~/.config/wayland-power-manager/settings.ini.\n"
+"3) ~/.config/swayidle/config is generated from settings and swayidle.service "
+"is restarted.\n"
+"4) wayland-powerd.service runs in background: it switches AC/Battery policy "
+"and handles battery thresholds.\n"
+"5) If batticonplus is installed, wayland-powerd battery alerts are disabled "
+"while policy switching remains active.\n"
+"6) 'Status' button toggles messages: normal -> Runtime (daemon).\n"
+"7) Runtime data is written to ~/.config/wayland-power-manager/runtime-"
+"state.ini."
+msgstr ""
+
+#: src/main.c:1680 src/main.c:2665
+msgid "Operation log"
+msgstr ""
+
+#: src/main.c:1681
+msgid "No data yet."
+msgstr ""
+
+#: src/main.c:1686 src/main.c:2088
+msgid "Close"
+msgstr ""
+
+#: src/main.c:1720
+msgid "Status line is empty."
+msgstr ""
+
+#: src/main.c:1726
+msgid "Status copied to clipboard."
+msgstr ""
+
+#: src/main.c:1796
+msgid "spawn failed"
+msgstr ""
+
+#: src/main.c:1804
+msgid "command failed"
+msgstr ""
+
+#: src/main.c:1861
+msgid "No recent errors in swayidle/wayland-powerd journals."
+msgstr ""
+
+#: src/main.c:1873
+msgid "Diagnostics refreshed."
+msgstr ""
+
+#: src/main.c:1887 src/main.c:2221 src/main.c:2277
+msgid "Critical battery"
+msgstr ""
+
+#: src/main.c:1887 src/main.c:2220 src/main.c:2276
+msgid "Low battery"
+msgstr ""
+
+#: src/main.c:1888
+msgid "Simulation triggered from Diagnostics tab"
+msgstr ""
+
+#: src/main.c:1896
+msgid "Simulation skipped: no command configured."
+msgstr ""
+
+#: src/main.c:1901
+msgid "Simulation failed to start command."
+msgstr ""
+
+#: src/main.c:1905
+msgid "Critical action simulation started."
+msgstr ""
+
+#: src/main.c:1905
+msgid "Low action simulation started."
+msgstr ""
+
+#: src/main.c:1969 src/main.c:1978 src/main.c:1988 src/main.c:2001
+#: src/main.c:2011 src/main.c:2024 src/main.c:2268 src/main.c:2312
+msgid "Never"
+msgstr ""
+
+#: src/main.c:1971 src/main.c:1980 src/main.c:1990 src/main.c:2003
+#: src/main.c:2013 src/main.c:2026
+#, c-format
+msgid "%d min."
+msgstr ""
+
+#: src/main.c:2084
+msgid "Help"
+msgstr ""
+
+#: src/main.c:2085
+msgid "Log"
+msgstr ""
+
+#: src/main.c:2086
+msgid "Copy"
+msgstr ""
+
+#: src/main.c:2087
+msgid "Status"
+msgstr ""
+
+#: src/main.c:2089
+msgid "Apply"
+msgstr ""
+
+#: src/main.c:2095
+msgid ""
+"Shows 2 messages alternately:\n"
+"1st click: normal profile/display status.\n"
+"2nd click: Runtime (what daemon actually applied).\n"
+"'Copy' button copies current message."
+msgstr ""
+
+#: src/main.c:2101
+msgid ""
+"Shows 2 messages alternately:\n"
+"1st click: normal profile/display status.\n"
+"2nd click: Runtime (what daemon actually applied)."
+msgstr ""
+
+#: src/main.c:2135
+msgid "Refresh devices"
+msgstr ""
+
+#: src/main.c:2185
+msgid "Auto"
+msgstr ""
+
+#: src/main.c:2199
+msgid "unavailable"
+msgstr ""
+
+#: src/main.c:2204 src/main.c:2597
+msgid "General"
+msgstr ""
+
+#: src/main.c:2205
+msgid "Commands"
+msgstr ""
+
+#: src/main.c:2206
+msgid "Power buttons"
+msgstr ""
+
+#: src/main.c:2207
+msgid "Security"
+msgstr ""
+
+#: src/main.c:2214
+msgid "Profile"
+msgstr ""
+
+#: src/main.c:2215 src/main.c:2491
+msgid "Power source"
+msgstr ""
+
+#: src/main.c:2223
+msgid "Power button"
+msgstr ""
+
+#: src/main.c:2224
+msgid "Sleep button"
+msgstr ""
+
+#: src/main.c:2251 src/main.c:2257
+msgid "Notify"
+msgstr ""
+
+#: src/main.c:2254 src/main.c:2260
+msgid "Run command"
+msgstr ""
+
+#: src/main.c:2270 src/main.c:2272
+msgid "%"
+msgstr ""
+
+#: src/main.c:2274 src/main.c:2316
+msgid "System power saving"
+msgstr ""
+
+#: src/main.c:2275 src/main.c:2317
+msgid "Laptop lid"
+msgstr ""
+
+#: src/main.c:2295 src/main.c:2335
+msgid "Mode:"
+msgstr ""
+
+#: src/main.c:2296 src/main.c:2336
+msgid "If inactive for"
+msgstr ""
+
+#: src/main.c:2299 src/main.c:2339
+msgid "When laptop lid is closed:"
+msgstr ""
+
+#: src/main.c:2301
+msgid "Low battery level:"
+msgstr ""
+
+#: src/main.c:2302
+msgid "On low battery"
+msgstr ""
+
+#: src/main.c:2304
+msgid "Critical battery level:"
+msgstr ""
+
+#: src/main.c:2305
+msgid "On critical battery"
+msgstr ""
+
+#: src/main.c:2355 src/main.c:2362
+msgid "10 min."
+msgstr ""
+
+#: src/main.c:2356 src/main.c:2363
+msgid "20 %"
+msgstr ""
+
+#: src/main.c:2357 src/main.c:2364
+msgid "5 min."
+msgstr ""
+
+#: src/main.c:2406 src/main.c:2408
+msgid "Display power settings"
+msgstr ""
+
+#: src/main.c:2407 src/main.c:2409
+msgid "Dimming"
+msgstr ""
+
+#: src/main.c:2434 src/main.c:2444
+msgid "Turn off in"
+msgstr ""
+
+#: src/main.c:2437 src/main.c:2447
+msgid "Dim level"
+msgstr ""
+
+#: src/main.c:2439 src/main.c:2449
+msgid "Dim in"
+msgstr ""
+
+#: src/main.c:2489
+msgid "Device"
+msgstr ""
+
+#: src/main.c:2490
+msgid "Type"
+msgstr ""
+
+#: src/main.c:2492
+msgid "Model"
+msgstr ""
+
+#: src/main.c:2493
+msgid "Technology"
+msgstr ""
+
+#: src/main.c:2494
+msgid "Current charge level"
+msgstr ""
+
+#: src/main.c:2495
+msgid "Full charge (design)"
+msgstr ""
+
+#: src/main.c:2496
+msgid "Full charge"
+msgstr ""
+
+#: src/main.c:2497
+msgid "Charge rate"
+msgstr ""
+
+#: src/main.c:2498
+msgid "Voltage"
+msgstr ""
+
+#: src/main.c:2499
+msgid "Serial"
+msgstr ""
+
+#: src/main.c:2520
+msgid "settings.ini"
+msgstr ""
+
+#: src/main.c:2521
+msgid "swayidle config"
+msgstr ""
+
+#: src/main.c:2522
+msgid "runtime-state.ini"
+msgstr ""
+
+#: src/main.c:2530
+msgid "Refresh diagnostics"
+msgstr ""
+
+#: src/main.c:2531
+msgid "Simulate low"
+msgstr ""
+
+#: src/main.c:2532
+msgid "Simulate critical"
+msgstr ""
+
+#: src/main.c:2550
+msgid "Services"
+msgstr ""
+
+#: src/main.c:2551
+msgid "Paths"
+msgstr ""
+
+#: src/main.c:2552
+msgid "Recent errors"
+msgstr ""
+
+#: src/main.c:2574
+msgid "swayidle.service"
+msgstr ""
+
+#: src/main.c:2575
+msgid "wayland-powerd.service"
+msgstr ""
+
+#: src/main.c:2598
+msgid "System"
+msgstr ""
+
+#: src/main.c:2599
+msgid "Screen"
+msgstr ""
+
+#: src/main.c:2600
+msgid "Devices"
+msgstr ""
+
+#: src/main.c:2602
+msgid "Diagnostics"
+msgstr ""
+
+#: src/main.c:2665
+msgid "No operations have been performed yet."
+msgstr ""
+
+#: src/main.c:2669
+msgid "Power Manager"
+msgstr ""
+
+#: src/main.c:2689
+msgid "Created default ~/.config/swayidle/config."
+msgstr ""
