@@ -567,3 +567,44 @@ msgstr ""
 #: src/main.c:2689
 msgid "Created default ~/.config/swayidle/config."
 msgstr ""
+
+msgid "Initialized logind settings from current system configuration."
+msgstr ""
+
+msgid "The following logind settings will take effect after a reboot:"
+msgstr ""
+
+msgid "Lid close action"
+msgstr ""
+
+msgid "Lid close action (on battery)"
+msgstr ""
+
+msgid "Lid close action (on AC)"
+msgstr ""
+
+msgid "Reboot later"
+msgstr ""
+
+msgid "Reboot now"
+msgstr ""
+
+msgid "logind settings saved. They will take effect after the next reboot."
+msgstr ""
+
+msgid "logind settings changed and will take effect after a reboot."
+msgstr ""
+
+msgid "Changed logind settings (apply on reboot):"
+msgstr ""
+
+msgid ""
+"1) Configure options on the tabs and click 'Apply'.\n"
+"2) Settings are saved to ~/.config/wayland-power-manager/settings.ini and ~/.config/swayidle/config is generated; swayidle.service is restarted.\n"
+"3) On the System and Screen tabs the sub-tab matching the current power source opens by default. Without a battery the 'On battery' sub-tabs and the 'Devices' tab are hidden (start with -d to keep them).\n"
+"4) Lid/power/sleep key actions use a systemd-logind drop-in (50-wayland-power-manager.conf). On first launch it is created from the current logind configuration and shown in the fields.\n"
+"5) Changing those actions needs a reboot: 'Apply' lists what changes and offers 'Reboot later' (install now, reboot yourself) or 'Reboot now'. While a change is pending, a line at the bottom names the affected parameters and the changed combos are highlighted.\n"
+"6) wayland-powerd.service runs in the background: it switches AC/Battery policy and handles battery thresholds.\n"
+"7) If batticonplus is installed, wayland-powerd battery alerts are disabled and the alert fields are hidden (start with -d to keep them); policy switching stays active.\n"
+"8) 'Status' toggles messages: normal -> Runtime (daemon). Runtime data is in ~/.config/wayland-power-manager/runtime-state.ini."
+msgstr ""

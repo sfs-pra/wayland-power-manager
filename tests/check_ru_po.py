@@ -28,29 +28,37 @@ def main() -> int:
         return fail("ru.po contains fuzzy entries")
 
     lines = data.splitlines()
-    for idx, line in enumerate(lines):
-        if line.startswith("msgid \""):
-            continue
-        if not line.startswith("msgid "):
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        if line.startswith("#") or not line.startswith("msgid "):
+            idx += 1
             continue
 
-        # Next significant line must be msgstr for non-obsolete entries.
-        j = idx + 1
-        while j < len(lines) and lines[j].startswith("#"):
-            j += 1
-        if j >= len(lines):
+        msgid_segments = [line[len("msgid ") :]]
+        idx += 1
+        while idx < len(lines) and lines[idx].startswith('"'):
+            msgid_segments.append(lines[idx])
+            idx += 1
+
+        while idx < len(lines) and lines[idx].startswith("#"):
+            idx += 1
+        if idx >= len(lines):
             return fail("invalid po structure near end of file")
+        if not lines[idx].startswith("msgstr "):
+            return fail(f"invalid po structure near line {idx + 1}")
 
-        if lines[j].startswith("msgstr \"\""):
-            # Allow multiline msgstr if first continuation line is non-empty.
-            k = j + 1
-            has_content = False
-            while k < len(lines) and lines[k].startswith('"'):
-                if lines[k] != '""':
-                    has_content = True
-                k += 1
-            if not has_content:
-                return fail(f"empty translation near line {j + 1}")
+        msgstr_line = idx + 1
+        msgstr_segments = [lines[idx][len("msgstr ") :]]
+        idx += 1
+        while idx < len(lines) and lines[idx].startswith('"'):
+            msgstr_segments.append(lines[idx])
+            idx += 1
+
+        if all(segment == '""' for segment in msgid_segments):
+            continue
+        if all(segment == '""' for segment in msgstr_segments):
+            return fail(f"empty translation near line {msgstr_line}")
 
     result = subprocess.run(
         ["msgfmt", "--check", "--check-format", "-o", "/tmp/wayland-power-manager-ru.mo", str(po_path)],

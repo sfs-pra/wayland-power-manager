@@ -46,6 +46,7 @@ typedef struct {
   GtkWidget *suspend_key_action_combo;
 
   GtkWidget *status_label;
+  GtkWidget *logind_pending_label;
   GtkWidget *apply_button;
   GtkWidget *hibernate_unavailable_label;
   GtkWidget *hibernate_unavailable_row_label;
@@ -66,6 +67,10 @@ typedef struct {
   GtkWidget *screen_dim_timeout_scale_ac;
   GtkWidget *screen_dim_timeout_hint_ac;
   GtkWidget *screen_settings_switch_ac;
+
+  GtkWidget *system_mode_tabs;
+  GtkWidget *screen_mode_tabs;
+  gint default_mode_page;
 
   GtkListStore *devices_store;
   GtkWidget *devices_tree;
@@ -90,6 +95,9 @@ typedef struct {
   GtkWidget *diag_path_swayidle;
   GtkWidget *diag_path_runtime;
   GtkWidget *diag_errors_view;
+
+  GList *alert_widgets;
+  GList *lid_widgets;
 
   gchar *last_op_title;
   gchar *last_op_body;
@@ -338,7 +346,8 @@ generate_logind_dropin_from_ui (AppWidgets *w,
                                 GError **error);
 
 static gboolean
-run_logind_apply (AppWidgets *w);
+run_logind_apply (AppWidgets *w,
+                  gboolean reboot_now);
 
 static void
 refresh_power_source (AppWidgets *w,
@@ -664,19 +673,8 @@ static void
 lid_action_combo_changed (GtkComboBox *combo,
                           gpointer user_data)
 {
-  AppWidgets *w = user_data;
-
-  if (GTK_WIDGET (combo) == w->lid_action_combo && w->lid_action_combo_ac != NULL) {
-    const gchar *id = get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo), "suspend");
-    const gchar *other = get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo_ac), "suspend");
-    if (g_strcmp0 (id, other) != 0)
-      gtk_combo_box_set_active_id (GTK_COMBO_BOX (w->lid_action_combo_ac), id);
-  } else if (GTK_WIDGET (combo) == w->lid_action_combo_ac && w->lid_action_combo != NULL) {
-    const gchar *id = get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo_ac), "suspend");
-    const gchar *other = get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo), "suspend");
-    if (g_strcmp0 (id, other) != 0)
-      gtk_combo_box_set_active_id (GTK_COMBO_BOX (w->lid_action_combo), id);
-  }
+  (void) combo;
+  (void) user_data;
 }
 
 static GtkWidget *
@@ -787,9 +785,15 @@ get_dbus_bool_property (GBusType bus_type,
   if (reply == NULL)
     return FALSE;
 
-  g_variant_get (reply, "(@v)", &value);
+  g_variant_get (reply, "(v)", &value);
 
-  if (!g_variant_is_of_type (value, G_VARIANT_TYPE_BOOLEAN)) {
+  if (value != NULL && g_variant_is_of_type (value, G_VARIANT_TYPE_VARIANT)) {
+    GVariant *inner = g_variant_get_variant (value);
+    g_variant_unref (value);
+    value = inner;
+  }
+
+  if (value == NULL || !g_variant_is_of_type (value, G_VARIANT_TYPE_BOOLEAN)) {
     g_set_error (error,
                  G_IO_ERROR,
                  G_IO_ERROR_INVALID_DATA,
@@ -800,6 +804,30 @@ get_dbus_bool_property (GBusType bus_type,
 
   *out_value = g_variant_get_boolean (value);
   return TRUE;
+}
+
+static gboolean
+has_battery_device (void)
+{
+  g_autoptr(GDir) dir = g_dir_open ("/sys/class/power_supply", 0, NULL);
+  const gchar *entry = NULL;
+
+  if (dir == NULL)
+    return FALSE;
+
+  while ((entry = g_dir_read_name (dir)) != NULL) {
+    g_autofree gchar *path = g_build_filename ("/sys/class/power_supply", entry, "type", NULL);
+    g_autofree gchar *type = NULL;
+
+    if (!g_file_get_contents (path, &type, NULL, NULL))
+      continue;
+
+    g_strstrip (type);
+    if (g_strcmp0 (type, "Battery") == 0)
+      return TRUE;
+  }
+
+  return FALSE;
 }
 
 static gboolean
@@ -991,6 +1019,7 @@ load_settings (AppWidgets *w)
   gtk_spin_button_set_value (GTK_SPIN_BUTTON (w->system_critical_level_spin), 10);
   gtk_combo_box_set_active_id (GTK_COMBO_BOX (w->system_critical_action_combo), "notify");
   gtk_combo_box_set_active_id (GTK_COMBO_BOX (w->lid_action_combo), "suspend");
+  gtk_combo_box_set_active_id (GTK_COMBO_BOX (w->lid_action_combo_ac), "suspend");
   gtk_combo_box_set_active_id (GTK_COMBO_BOX (w->power_key_action_combo), "poweroff");
   gtk_combo_box_set_active_id (GTK_COMBO_BOX (w->suspend_key_action_combo), "suspend");
 
@@ -1009,6 +1038,7 @@ load_settings (AppWidgets *w)
   g_autofree gchar *low_action = g_key_file_get_string (key, "system", "low_action", NULL);
   g_autofree gchar *critical_action = g_key_file_get_string (key, "system", "critical_action", NULL);
   g_autofree gchar *lid_action = g_key_file_get_string (key, "logind", "lid_action", NULL);
+  g_autofree gchar *lid_action_ac = g_key_file_get_string (key, "logind", "lid_action_ac", NULL);
   g_autofree gchar *power_action = g_key_file_get_string (key, "logind", "power_key_action", NULL);
   g_autofree gchar *suspend_action = g_key_file_get_string (key, "logind", "suspend_key_action", NULL);
 
@@ -1039,6 +1069,7 @@ load_settings (AppWidgets *w)
   set_combo_id_with_fallback (GTK_COMBO_BOX (w->system_low_action_combo), low_action, "notify");
   set_combo_id_with_fallback (GTK_COMBO_BOX (w->system_critical_action_combo), critical_action, "notify");
   set_combo_id_with_fallback (GTK_COMBO_BOX (w->lid_action_combo), lid_action, "suspend");
+  set_combo_id_with_fallback (GTK_COMBO_BOX (w->lid_action_combo_ac), lid_action_ac != NULL ? lid_action_ac : lid_action, "suspend");
   set_combo_id_with_fallback (GTK_COMBO_BOX (w->power_key_action_combo), power_action, "poweroff");
   set_combo_id_with_fallback (GTK_COMBO_BOX (w->suspend_key_action_combo), suspend_action, "suspend");
 
@@ -1225,6 +1256,7 @@ generate_logind_dropin_from_ui (AppWidgets *w,
                                 GError **error)
 {
   const gchar *lid = get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo), "suspend");
+  const gchar *lid_ac = get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo_ac), "suspend");
   const gchar *power = get_combo_id_or_fallback (GTK_COMBO_BOX (w->power_key_action_combo), "poweroff");
   const gchar *suspend = get_combo_id_or_fallback (GTK_COMBO_BOX (w->suspend_key_action_combo), "suspend");
 
@@ -1233,9 +1265,11 @@ generate_logind_dropin_from_ui (AppWidgets *w,
     "# Generated by wayland-power-manager\n"
     "[Login]\n"
     "HandleLidSwitch=%s\n"
+    "HandleLidSwitchExternalPower=%s\n"
     "HandlePowerKey=%s\n"
     "HandleSuspendKey=%s\n",
     lid,
+    lid_ac,
     power,
     suspend);
 
@@ -1336,6 +1370,10 @@ save_settings_from_ui (AppWidgets *w,
                          get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo), "suspend"));
   g_key_file_set_string (key,
                          "logind",
+                         "lid_action_ac",
+                         get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo_ac), "suspend"));
+  g_key_file_set_string (key,
+                         "logind",
                          "power_key_action",
                          get_combo_id_or_fallback (GTK_COMBO_BOX (w->power_key_action_combo), "poweroff"));
   g_key_file_set_string (key,
@@ -1381,6 +1419,225 @@ save_settings_from_ui (AppWidgets *w,
   return write_text_file (path, contents, error);
 }
 
+static gchar *
+read_logind_key_from_file (const gchar *path,
+                           const gchar *key)
+{
+  g_autoptr(GKeyFile) kf = g_key_file_new ();
+
+  if (!g_key_file_load_from_file (kf, path, G_KEY_FILE_NONE, NULL))
+    return NULL;
+
+  return g_key_file_get_string (kf, "Login", key, NULL);
+}
+
+static gchar *
+read_logind_effective_action (const gchar *key,
+                              const gchar *default_value)
+{
+  const gchar *main_conf = "/etc/systemd/logind.conf";
+  const gchar *dropin_dirs[] = {
+    "/usr/lib/systemd/logind.conf.d",
+    "/run/systemd/logind.conf.d",
+    "/etc/systemd/logind.conf.d"
+  };
+  gchar *result = NULL;
+  g_autoptr(GHashTable) dropins = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+
+  {
+    g_autofree gchar *v = read_logind_key_from_file (main_conf, key);
+    if (v != NULL && *v != '\0') {
+      g_free (result);
+      result = g_steal_pointer (&v);
+    }
+  }
+
+  for (guint i = 0; i < G_N_ELEMENTS (dropin_dirs); i++) {
+    g_autoptr(GDir) dir = g_dir_open (dropin_dirs[i], 0, NULL);
+    const gchar *entry = NULL;
+
+    if (dir == NULL)
+      continue;
+
+    while ((entry = g_dir_read_name (dir)) != NULL) {
+      if (g_str_has_suffix (entry, ".conf")) {
+        g_hash_table_replace (dropins,
+                              g_strdup (entry),
+                              g_build_filename (dropin_dirs[i], entry, NULL));
+      }
+    }
+  }
+
+  {
+    GList *names = g_hash_table_get_keys (dropins);
+
+    names = g_list_sort (names, (GCompareFunc) g_strcmp0);
+    for (GList *l = names; l != NULL; l = l->next) {
+      const gchar *p = g_hash_table_lookup (dropins, l->data);
+      g_autofree gchar *v = read_logind_key_from_file (p, key);
+      if (v != NULL && *v != '\0') {
+        g_free (result);
+        result = g_steal_pointer (&v);
+      }
+    }
+    g_list_free (names);
+  }
+
+  if (result == NULL || *result == '\0') {
+    g_free (result);
+    return g_strdup (default_value);
+  }
+
+  return result;
+}
+
+static const gchar *
+logind_action_label (const gchar *id)
+{
+  if (g_strcmp0 (id, "ignore") == 0)
+    return _("Ignore");
+  if (g_strcmp0 (id, "lock") == 0)
+    return _("Lock");
+  if (g_strcmp0 (id, "suspend") == 0)
+    return _("Suspend");
+  if (g_strcmp0 (id, "hibernate") == 0)
+    return _("Hibernate");
+  if (g_strcmp0 (id, "hybrid-sleep") == 0)
+    return _("Hybrid sleep");
+  if (g_strcmp0 (id, "poweroff") == 0)
+    return _("Power off");
+  if (g_strcmp0 (id, "reboot") == 0)
+    return _("Reboot");
+  return id;
+}
+
+static gchar *
+read_logind_runtime_action (const gchar *key,
+                            const gchar *default_value)
+{
+  g_autoptr(GDBusConnection) conn = NULL;
+  g_autoptr(GVariant) reply = NULL;
+  GVariant *boxed = NULL;
+  gchar *out = NULL;
+
+  conn = g_bus_get_sync (G_BUS_TYPE_SYSTEM, NULL, NULL);
+  if (conn == NULL)
+    return g_strdup (default_value);
+
+  reply = g_dbus_connection_call_sync (conn,
+                                       "org.freedesktop.login1",
+                                       "/org/freedesktop/login1",
+                                       "org.freedesktop.DBus.Properties",
+                                       "Get",
+                                       g_variant_new ("(ss)", "org.freedesktop.login1.Manager", key),
+                                       G_VARIANT_TYPE ("(v)"),
+                                       G_DBUS_CALL_FLAGS_NONE,
+                                       -1,
+                                       NULL,
+                                       NULL);
+  if (reply == NULL)
+    return g_strdup (default_value);
+
+  g_variant_get (reply, "(v)", &boxed);
+  if (boxed != NULL && g_variant_is_of_type (boxed, G_VARIANT_TYPE_VARIANT)) {
+    GVariant *inner = g_variant_get_variant (boxed);
+    g_variant_unref (boxed);
+    boxed = inner;
+  }
+
+  if (boxed != NULL && g_variant_is_of_type (boxed, G_VARIANT_TYPE_STRING)) {
+    const gchar *str = g_variant_get_string (boxed, NULL);
+    if (str != NULL && *str != '\0')
+      out = g_strdup (str);
+  }
+
+  if (boxed != NULL)
+    g_variant_unref (boxed);
+
+  return out != NULL ? out : g_strdup (default_value);
+}
+
+static void
+set_widget_pending_class (GtkWidget *widget,
+                          gboolean pending)
+{
+  GtkStyleContext *ctx = NULL;
+
+  if (widget == NULL)
+    return;
+
+  ctx = gtk_widget_get_style_context (widget);
+  if (pending)
+    gtk_style_context_add_class (ctx, "pending-change");
+  else
+    gtk_style_context_remove_class (ctx, "pending-change");
+}
+
+static void
+update_logind_pending_notice (AppWidgets *w)
+{
+  if (w->logind_pending_label == NULL)
+    return;
+
+  g_autofree gchar *cfg_lid = read_logind_effective_action ("HandleLidSwitch", "suspend");
+  g_autofree gchar *cfg_lid_ac = read_logind_effective_action ("HandleLidSwitchExternalPower", cfg_lid);
+  g_autofree gchar *cfg_power = read_logind_effective_action ("HandlePowerKey", "poweroff");
+  g_autofree gchar *cfg_suspend = read_logind_effective_action ("HandleSuspendKey", "suspend");
+  /* Fall back to the on-disk value when D-Bus is unavailable so a failed
+     read never raises a false "reboot pending" warning. */
+  g_autofree gchar *run_lid = read_logind_runtime_action ("HandleLidSwitch", cfg_lid);
+  g_autofree gchar *run_lid_ac = read_logind_runtime_action ("HandleLidSwitchExternalPower", run_lid);
+  g_autofree gchar *run_power = read_logind_runtime_action ("HandlePowerKey", cfg_power);
+  g_autofree gchar *run_suspend = read_logind_runtime_action ("HandleSuspendKey", cfg_suspend);
+  gboolean lid_pending = g_strcmp0 (cfg_lid, run_lid) != 0;
+  gboolean lid_ac_pending = g_strcmp0 (cfg_lid_ac, run_lid_ac) != 0;
+  gboolean power_pending = g_strcmp0 (cfg_power, run_power) != 0;
+  gboolean suspend_pending = g_strcmp0 (cfg_suspend, run_suspend) != 0;
+  g_autoptr(GString) names = g_string_new (NULL);
+  g_autoptr(GString) detail = g_string_new (NULL);
+
+  set_widget_pending_class (w->lid_action_combo, lid_pending);
+  set_widget_pending_class (w->lid_action_combo_ac, lid_ac_pending);
+  set_widget_pending_class (w->power_key_action_combo, power_pending);
+  set_widget_pending_class (w->suspend_key_action_combo, suspend_pending);
+
+  if (lid_pending) {
+    g_string_append_printf (names, "%s%s", names->len > 0 ? ", " : "", _("Lid close action (on battery)"));
+    g_string_append_printf (detail, "\n%s: %s \xe2\x86\x92 %s",
+                            _("Lid close action (on battery)"), logind_action_label (run_lid), logind_action_label (cfg_lid));
+  }
+  if (lid_ac_pending) {
+    g_string_append_printf (names, "%s%s", names->len > 0 ? ", " : "", _("Lid close action (on AC)"));
+    g_string_append_printf (detail, "\n%s: %s \xe2\x86\x92 %s",
+                            _("Lid close action (on AC)"), logind_action_label (run_lid_ac), logind_action_label (cfg_lid_ac));
+  }
+  if (power_pending) {
+    g_string_append_printf (names, "%s%s", names->len > 0 ? ", " : "", _("Power button"));
+    g_string_append_printf (detail, "\n%s: %s \xe2\x86\x92 %s",
+                            _("Power button"), logind_action_label (run_power), logind_action_label (cfg_power));
+  }
+  if (suspend_pending) {
+    g_string_append_printf (names, "%s%s", names->len > 0 ? ", " : "", _("Sleep button"));
+    g_string_append_printf (detail, "\n%s: %s \xe2\x86\x92 %s",
+                            _("Sleep button"), logind_action_label (run_suspend), logind_action_label (cfg_suspend));
+  }
+
+  if (names->len > 0) {
+    g_autofree gchar *line = g_strdup_printf ("%s %s",
+                                              _("Changed logind settings (apply on reboot):"),
+                                              names->str);
+    g_autofree gchar *tip = g_strdup_printf ("%s%s",
+                                             _("The following logind settings will take effect after a reboot:"),
+                                             detail->str);
+    gtk_label_set_text (GTK_LABEL (w->logind_pending_label), line);
+    gtk_widget_set_tooltip_text (w->logind_pending_label, tip);
+    gtk_widget_show (w->logind_pending_label);
+  } else {
+    gtk_widget_set_tooltip_text (w->logind_pending_label, NULL);
+    gtk_widget_hide (w->logind_pending_label);
+  }
+}
+
 static gboolean
 ensure_swayidle_config_exists (AppWidgets *w,
                                gboolean *created,
@@ -1394,6 +1651,36 @@ ensure_swayidle_config_exists (AppWidgets *w,
 
   if (!generate_swayidle_config_from_ui (w, error))
     return FALSE;
+
+  *created = TRUE;
+  return TRUE;
+}
+
+static gboolean
+ensure_logind_dropin_exists (AppWidgets *w,
+                             gboolean *created,
+                             GError **error)
+{
+  g_autofree gchar *path = get_logind_dropin_path ();
+
+  *created = FALSE;
+  if (g_file_test (path, G_FILE_TEST_EXISTS))
+    return TRUE;
+
+  g_autofree gchar *lid = read_logind_effective_action ("HandleLidSwitch", "suspend");
+  g_autofree gchar *lid_ac = read_logind_effective_action ("HandleLidSwitchExternalPower", lid);
+  g_autofree gchar *power = read_logind_effective_action ("HandlePowerKey", "poweroff");
+  g_autofree gchar *suspend = read_logind_effective_action ("HandleSuspendKey", "suspend");
+
+  set_combo_id_with_fallback (GTK_COMBO_BOX (w->lid_action_combo), lid, "suspend");
+  set_combo_id_with_fallback (GTK_COMBO_BOX (w->lid_action_combo_ac), lid_ac, "suspend");
+  set_combo_id_with_fallback (GTK_COMBO_BOX (w->power_key_action_combo), power, "poweroff");
+  set_combo_id_with_fallback (GTK_COMBO_BOX (w->suspend_key_action_combo), suspend, "suspend");
+
+  if (!generate_logind_dropin_from_ui (w, error))
+    return FALSE;
+
+  save_settings_from_ui (w, NULL);
 
   *created = TRUE;
   return TRUE;
@@ -1441,21 +1728,30 @@ apply_clicked (GtkButton *button,
   }
 
   {
-    g_autofree gchar *src = get_logind_dropin_path ();
-    const gchar *dst = "/etc/systemd/logind.conf.d/50-wayland-power-manager.conf";
-    gboolean needs_apply = TRUE;
-    g_autofree gchar *src_contents = NULL;
-    g_autofree gchar *dst_contents = NULL;
+    g_autofree gchar *old_lid = read_logind_effective_action ("HandleLidSwitch", "suspend");
+    g_autofree gchar *old_lid_ac = read_logind_effective_action ("HandleLidSwitchExternalPower", old_lid);
+    g_autofree gchar *old_power = read_logind_effective_action ("HandlePowerKey", "poweroff");
+    g_autofree gchar *old_suspend = read_logind_effective_action ("HandleSuspendKey", "suspend");
+    const gchar *new_lid = get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo), "suspend");
+    const gchar *new_lid_ac = get_combo_id_or_fallback (GTK_COMBO_BOX (w->lid_action_combo_ac), new_lid);
+    const gchar *new_power = get_combo_id_or_fallback (GTK_COMBO_BOX (w->power_key_action_combo), "poweroff");
+    const gchar *new_suspend = get_combo_id_or_fallback (GTK_COMBO_BOX (w->suspend_key_action_combo), "suspend");
+    g_autoptr(GString) changes = g_string_new (NULL);
 
-    if (g_file_test (src, G_FILE_TEST_EXISTS) &&
-        g_file_test (dst, G_FILE_TEST_EXISTS) &&
-        g_file_get_contents (src, &src_contents, NULL, NULL) &&
-        g_file_get_contents (dst, &dst_contents, NULL, NULL) &&
-        g_strcmp0 (src_contents, dst_contents) == 0) {
-      needs_apply = FALSE;
-    }
+    if (g_strcmp0 (old_lid, new_lid) != 0)
+      g_string_append_printf (changes, "\n\xe2\x80\xa2 %s: %s \xe2\x86\x92 %s",
+                              _("Lid close action (on battery)"), logind_action_label (old_lid), logind_action_label (new_lid));
+    if (g_strcmp0 (old_lid_ac, new_lid_ac) != 0)
+      g_string_append_printf (changes, "\n\xe2\x80\xa2 %s: %s \xe2\x86\x92 %s",
+                              _("Lid close action (on AC)"), logind_action_label (old_lid_ac), logind_action_label (new_lid_ac));
+    if (g_strcmp0 (old_power, new_power) != 0)
+      g_string_append_printf (changes, "\n\xe2\x80\xa2 %s: %s \xe2\x86\x92 %s",
+                              _("Power button"), logind_action_label (old_power), logind_action_label (new_power));
+    if (g_strcmp0 (old_suspend, new_suspend) != 0)
+      g_string_append_printf (changes, "\n\xe2\x80\xa2 %s: %s \xe2\x86\x92 %s",
+                              _("Sleep button"), logind_action_label (old_suspend), logind_action_label (new_suspend));
 
-    if (needs_apply) {
+    if (changes->len > 0) {
       GtkWidget *dialog = gtk_message_dialog_new (
         GTK_WINDOW (w->window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
@@ -1465,17 +1761,18 @@ apply_clicked (GtkButton *button,
 
       gtk_message_dialog_format_secondary_text (
         GTK_MESSAGE_DIALOG (dialog),
-        _("Lid/button and related logind settings were changed. "
-          "Apply them now with administrator rights?"));
+        "%s\n%s",
+        _("The following logind settings will take effect after a reboot:"),
+        changes->str);
       gtk_dialog_add_buttons (GTK_DIALOG (dialog),
-                              _("Not now"), GTK_RESPONSE_NO,
-                              _("Apply now"), GTK_RESPONSE_YES,
+                              _("Reboot later"), GTK_RESPONSE_NO,
+                              _("Reboot now"), GTK_RESPONSE_YES,
                               NULL);
       gint response = gtk_dialog_run (GTK_DIALOG (dialog));
       gtk_widget_destroy (dialog);
 
-      if (response == GTK_RESPONSE_YES)
-        run_logind_apply (w);
+      if (response == GTK_RESPONSE_YES || response == GTK_RESPONSE_NO)
+        run_logind_apply (w, response == GTK_RESPONSE_YES);
     }
   }
 
@@ -1496,12 +1793,14 @@ apply_clicked (GtkButton *button,
 
   sync_power_source_label_from_profile (w);
   diagnostics_refresh (w);
+  update_logind_pending_notice (w);
 
   set_status (w, _("Settings applied."));
 }
 
 static gboolean
-run_logind_apply (AppWidgets *w)
+run_logind_apply (AppWidgets *w,
+                  gboolean reboot_now)
 {
 
   g_autofree gchar *src = get_logind_dropin_path ();
@@ -1515,9 +1814,13 @@ run_logind_apply (AppWidgets *w)
   }
 
   g_autofree gchar *src_q = g_shell_quote (src);
-  g_autofree gchar *cmd = g_strdup_printf (
-    "pkexec /bin/sh -c \"install -Dm644 %s /etc/systemd/logind.conf.d/50-wayland-power-manager.conf && systemctl restart systemd-logind\"",
-    src_q);
+  g_autofree gchar *cmd = reboot_now
+    ? g_strdup_printf (
+        "pkexec /bin/sh -c \"install -Dm644 %s /etc/systemd/logind.conf.d/50-wayland-power-manager.conf && systemctl reboot\"",
+        src_q)
+    : g_strdup_printf (
+        "pkexec /bin/sh -c \"install -Dm644 %s /etc/systemd/logind.conf.d/50-wayland-power-manager.conf\"",
+        src_q);
   g_autofree gchar *std_out = NULL;
   g_autofree gchar *std_err = NULL;
   gint wait_status = 0;
@@ -1560,7 +1863,9 @@ run_logind_apply (AppWidgets *w)
     return FALSE;
   }
 
-  set_status (w, _("logind settings applied."));
+  set_status (w, reboot_now
+              ? _("logind settings applied.")
+              : _("logind settings saved. They will take effect after the next reboot."));
   {
     const gchar *out = (std_out != NULL && *std_out != '\0') ? std_out : "(empty)";
     const gchar *err = (std_err != NULL && *std_err != '\0') ? std_err : "(empty)";
@@ -1660,13 +1965,25 @@ help_clicked (GtkButton *button,
                                               _("Wayland Power Manager"));
   gtk_message_dialog_format_secondary_text (
     GTK_MESSAGE_DIALOG (dialog),
-    _("1) Configure options on tabs and click 'Apply'.\n"
-      "2) Settings are saved to ~/.config/wayland-power-manager/settings.ini.\n"
-      "3) ~/.config/swayidle/config is generated from settings and swayidle.service is restarted.\n"
-      "4) wayland-powerd.service runs in background: it switches AC/Battery policy and handles battery thresholds.\n"
-      "5) If batticonplus is installed, wayland-powerd battery alerts are disabled while policy switching remains active.\n"
-      "6) 'Status' button toggles messages: normal -> Runtime (daemon).\n"
-      "7) Runtime data is written to ~/.config/wayland-power-manager/runtime-state.ini.") );
+    _("1) Configure options on the tabs and click 'Apply'.\n"
+      "2) Settings are saved to ~/.config/wayland-power-manager/settings.ini and "
+      "~/.config/swayidle/config is generated; swayidle.service is restarted.\n"
+      "3) On the System and Screen tabs the sub-tab matching the current power source opens "
+      "by default. Without a battery the 'On battery' sub-tabs and the 'Devices' tab are "
+      "hidden (start with -d to keep them).\n"
+      "4) Lid/power/sleep key actions use a systemd-logind drop-in "
+      "(50-wayland-power-manager.conf). On first launch it is created from the current logind "
+      "configuration and shown in the fields.\n"
+      "5) Changing those actions needs a reboot: 'Apply' lists what changes and offers "
+      "'Reboot later' (install now, reboot yourself) or 'Reboot now'. While a change is "
+      "pending, a line at the bottom names the affected parameters and the changed combos are "
+      "highlighted.\n"
+      "6) wayland-powerd.service runs in the background: it switches AC/Battery policy and "
+      "handles battery thresholds.\n"
+      "7) If batticonplus is installed, wayland-powerd battery alerts are disabled and the "
+      "alert fields are hidden (start with -d to keep them); policy switching stays active.\n"
+      "8) 'Status' toggles messages: normal -> Runtime (daemon). Runtime data is in "
+      "~/.config/wayland-power-manager/runtime-state.ini.") );
   gtk_dialog_run (GTK_DIALOG (dialog));
   gtk_widget_destroy (dialog);
 }
@@ -2063,6 +2380,7 @@ apply_css (void)
     "frame.main-pane > border { border: 1px solid #9f9f9f; box-shadow: inset 1px 1px #ededed; padding: 5px; }"
     "frame.group-pane > border { border: none; padding: 3px 0; }"
     "spinbutton.threshold-error entry { border: 1px solid #c82f2f; background-color: #fff0f0; }"
+    "combobox.pending-change button { background-image: none; background-color: #fff0c4; border: 1px solid #e0a000; }"
     "label.status { color: #2f2f2f; }";
 
   g_autoptr(GtkCssProvider) provider = gtk_css_provider_new ();
@@ -2217,8 +2535,12 @@ build_ui (AppWidgets *w)
 
     gtk_grid_attach (GTK_GRID (general_grid), sec2, 0, 5, 2, 1);
     make_form_row (general_grid, "Lock", w->lock_cmd_entry, 6);
-    make_form_row (general_grid, "Low battery", w->low_cmd_entry, 7);
-    make_form_row (general_grid, "Critical battery", w->critical_cmd_entry, 8);
+    GtkWidget *low_cmd_lbl = make_form_row (general_grid, "Low battery", w->low_cmd_entry, 7);
+    GtkWidget *crit_cmd_lbl = make_form_row (general_grid, "Critical battery", w->critical_cmd_entry, 8);
+    w->alert_widgets = g_list_prepend (w->alert_widgets, low_cmd_lbl);
+    w->alert_widgets = g_list_prepend (w->alert_widgets, w->low_cmd_entry);
+    w->alert_widgets = g_list_prepend (w->alert_widgets, crit_cmd_lbl);
+    w->alert_widgets = g_list_prepend (w->alert_widgets, w->critical_cmd_entry);
     gtk_grid_attach (GTK_GRID (general_grid), sec3, 0, 9, 2, 1);
     make_form_row (general_grid, "Power button", w->power_key_action_combo, 10);
     make_form_row (general_grid, "Sleep button", w->suspend_key_action_combo, 11);
@@ -2299,10 +2621,14 @@ build_ui (AppWidgets *w)
     make_form_row (system_battery_grid, "When laptop lid is closed:", w->lid_action_combo, 5);
     gtk_grid_attach (GTK_GRID (system_battery_grid), sec3, 0, 6, 2, 1);
     make_form_row (system_battery_grid, "Low battery level:", low_level_box, 7);
-    make_form_row (system_battery_grid, "On low battery", w->system_low_action_combo, 8);
+    GtkWidget *low_act_lbl = make_form_row (system_battery_grid, "On low battery", w->system_low_action_combo, 8);
     gtk_grid_attach (GTK_GRID (system_battery_grid), sec4, 0, 9, 2, 1);
     make_form_row (system_battery_grid, "Critical battery level:", critical_level_box, 10);
-    make_form_row (system_battery_grid, "On critical battery", w->system_critical_action_combo, 11);
+    GtkWidget *crit_act_lbl = make_form_row (system_battery_grid, "On critical battery", w->system_critical_action_combo, 11);
+    w->alert_widgets = g_list_prepend (w->alert_widgets, low_act_lbl);
+    w->alert_widgets = g_list_prepend (w->alert_widgets, w->system_low_action_combo);
+    w->alert_widgets = g_list_prepend (w->alert_widgets, crit_act_lbl);
+    w->alert_widgets = g_list_prepend (w->alert_widgets, w->system_critical_action_combo);
   }
 
   {
@@ -2336,7 +2662,10 @@ build_ui (AppWidgets *w)
     make_form_row (system_ac_grid, "If inactive for", dummy_scale, 2);
     gtk_grid_attach (GTK_GRID (system_ac_grid), inactive_hint, 1, 3, 1, 1);
     gtk_grid_attach (GTK_GRID (system_ac_grid), sec2, 0, 4, 2, 1);
-    make_form_row (system_ac_grid, "When laptop lid is closed:", dummy_lid, 5);
+    GtkWidget *lid_ac_lbl = make_form_row (system_ac_grid, "When laptop lid is closed:", dummy_lid, 5);
+    w->lid_widgets = g_list_prepend (w->lid_widgets, sec2);
+    w->lid_widgets = g_list_prepend (w->lid_widgets, lid_ac_lbl);
+    w->lid_widgets = g_list_prepend (w->lid_widgets, dummy_lid);
   }
 
   gtk_box_pack_start (GTK_BOX (system_battery_page), system_battery_grid, FALSE, FALSE, 0);
@@ -2601,6 +2930,58 @@ build_ui (AppWidgets *w)
   if (w->debug_mode && diagnostics_page != NULL)
     gtk_notebook_append_page (GTK_NOTEBOOK (notebook), diagnostics_page, gtk_label_new (_("Diagnostics")));
 
+  w->system_mode_tabs = system_mode_tabs;
+  w->screen_mode_tabs = screen_mode_tabs;
+
+  {
+    gboolean battery_present = has_battery_device ();
+    gboolean hide_battery_tabs = (!w->debug_mode && !battery_present);
+    gboolean on_battery = FALSE;
+    g_autofree gchar *power_source = NULL;
+
+    detect_on_battery (&on_battery, &power_source, NULL);
+
+    if (hide_battery_tabs) {
+      /* no_show_all() stops the later show_all() from re-showing these pages;
+         a GtkNotebook hides a tab whenever its page child is not visible. */
+      gtk_widget_set_no_show_all (system_battery_page, TRUE);
+      gtk_widget_hide (system_battery_page);
+      gtk_widget_set_no_show_all (screen_battery_page, TRUE);
+      gtk_widget_hide (screen_battery_page);
+      gtk_widget_set_no_show_all (devices_page, TRUE);
+      gtk_widget_hide (devices_page);
+
+      for (GList *l = w->lid_widgets; l != NULL; l = l->next) {
+        gtk_widget_set_no_show_all (GTK_WIDGET (l->data), TRUE);
+        gtk_widget_hide (GTK_WIDGET (l->data));
+      }
+    }
+
+    /* page 0 = "On battery", page 1 = "Connected to AC"; applied after show_all(). */
+    w->default_mode_page = (on_battery && !hide_battery_tabs) ? 0 : 1;
+  }
+
+  {
+    g_autofree gchar *batticonplus = g_find_program_in_path ("batticonplus");
+
+    if (!w->debug_mode && batticonplus != NULL) {
+      for (GList *l = w->alert_widgets; l != NULL; l = l->next) {
+        gtk_widget_set_no_show_all (GTK_WIDGET (l->data), TRUE);
+        gtk_widget_hide (GTK_WIDGET (l->data));
+      }
+    }
+  }
+
+  w->logind_pending_label = gtk_label_new (NULL);
+  gtk_widget_set_halign (w->logind_pending_label, GTK_ALIGN_START);
+  gtk_label_set_xalign (GTK_LABEL (w->logind_pending_label), 0.0);
+  gtk_label_set_ellipsize (GTK_LABEL (w->logind_pending_label), PANGO_ELLIPSIZE_END);
+  gtk_style_context_add_class (gtk_widget_get_style_context (w->logind_pending_label), "status");
+  gtk_widget_set_margin_top (w->logind_pending_label, 2);
+  gtk_widget_set_no_show_all (w->logind_pending_label, TRUE);
+  gtk_widget_hide (w->logind_pending_label);
+  gtk_box_pack_start (GTK_BOX (root), w->logind_pending_label, FALSE, FALSE, 0);
+
   w->status_label = gtk_label_new ("");
   gtk_widget_set_halign (w->status_label, GTK_ALIGN_START);
   gtk_style_context_add_class (gtk_widget_get_style_context (w->status_label), "status");
@@ -2648,6 +3029,15 @@ build_ui (AppWidgets *w)
   return root;
 }
 
+static gboolean
+periodic_refresh (gpointer user_data)
+{
+  AppWidgets *w = user_data;
+  sync_power_source_label_from_profile (w);
+  update_logind_pending_notice (w);
+  return G_SOURCE_CONTINUE;
+}
+
 int
 main (int argc,
       char **argv)
@@ -2689,14 +3079,33 @@ main (int argc,
       set_status (&w, _("Created default ~/.config/swayidle/config."));
     }
   }
+  {
+    gboolean created = FALSE;
+    g_autoptr(GError) error = NULL;
+
+    if (!ensure_logind_dropin_exists (&w, &created, &error)) {
+      if (error != NULL)
+        set_status (&w, error->message);
+    } else if (created) {
+      set_status (&w, _("Initialized logind settings from current system configuration."));
+    }
+  }
   sync_power_source_label_from_profile (&w);
   diagnostics_refresh (&w);
 
   g_signal_connect (w.window, "destroy", G_CALLBACK (gtk_main_quit), NULL);
   gtk_widget_show_all (w.window);
 
+  gtk_notebook_set_current_page (GTK_NOTEBOOK (w.system_mode_tabs), w.default_mode_page);
+  gtk_notebook_set_current_page (GTK_NOTEBOOK (w.screen_mode_tabs), w.default_mode_page);
+
+  update_logind_pending_notice (&w);
+  g_timeout_add_seconds (5, periodic_refresh, &w);
+
   gtk_main ();
 
+  g_list_free (w.alert_widgets);
+  g_list_free (w.lid_widgets);
   g_free (w.last_op_title);
   g_free (w.last_op_body);
   return 0;
